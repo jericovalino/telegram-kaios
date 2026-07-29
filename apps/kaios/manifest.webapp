@@ -1,0 +1,31 @@
+{
+  "name": "Telegram KaiOS",
+  "subtitle": "Minimal Telegram client",
+  "description": "Minimal Telegram client for KaiOS feature phones",
+  "launch_path": "/index.html",
+  "version": "0.1.0",
+  "type": "privileged",
+  "permissions": {
+    "systemXHR": {
+      "description": "Call the backend API across origins"
+    }
+  },
+  "theme": "#0088cc",
+  "fullscreen": "false",
+  "cursor": false,
+  "developer": {
+    "name": "Personal build",
+    "url": "https://example.invalid"
+  },
+  "icons": {
+    "56": "/icons/icon-56.png",
+    "112": "/icons/icon-112.png"
+  },
+  "locales": {
+    "en-US": {
+      "name": "Telegram KaiOS",
+      "description": "Minimal Telegram client for KaiOS feature phones"
+    }
+  },
+  "default_locale": "en-US"
+}

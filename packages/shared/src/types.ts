@@ -1,0 +1,138 @@
+/**
+ * Shared API DTOs between the KaiOS client and the backend.
+ * The KaiOS app itself is plain ES5-ish JavaScript (it cannot import these),
+ * but these types are the single source of truth for the JSON contract.
+ */
+
+// ---------- Errors ----------
+
+export type ApiErrorCode =
+  | 'AUTH_REQUIRED'
+  | 'INVALID_PHONE'
+  | 'INVALID_CODE'
+  | 'CODE_EXPIRED'
+  | 'TWO_FACTOR_REQUIRED'
+  | 'INVALID_PASSWORD'
+  | 'TELEGRAM_ERROR'
+  | 'CHAT_NOT_FOUND'
+  | 'MESSAGE_SEND_FAILED'
+  | 'VALIDATION_ERROR'
+  | 'RATE_LIMITED'
+  | 'UNKNOWN_ERROR';
+
+export interface ApiError {
+  error: {
+    code: ApiErrorCode;
+    message: string;
+    /** Seconds to wait, present only for RATE_LIMITED. */
+    retryAfter?: number;
+  };
+}
+
+// ---------- Auth ----------
+
+export interface RequestCodeBody {
+  phoneNumber: string;
+}
+
+export interface RequestCodeResponse {
+  /** Opaque token identifying the pending login attempt. */
+  loginToken: string;
+  /** Where Telegram sent the code: app, sms, call, email, ... */
+  codeType?: string;
+  /** Expected number of digits in the code, when known. */
+  codeLength?: number;
+}
+
+export interface VerifyCodeBody {
+  loginToken: string;
+  code: string;
+}
+
+export interface ResendCodeBody {
+  loginToken: string;
+}
+
+export interface ResendCodeResponse {
+  codeType?: string;
+  codeLength?: number;
+}
+
+export interface VerifyTwoFactorBody {
+  loginToken: string;
+  password: string;
+}
+
+export type AuthStepResponse =
+  | { status: 'authenticated'; sessionToken: string; user: TelegramUserDto }
+  | { status: 'two_factor_required'; loginToken: string };
+
+// ---------- QR login ----------
+
+export interface QrStartResponse {
+  loginToken: string;
+  /** Inline SVG markup of the QR code to render. */
+  qrSvg: string;
+}
+
+export interface QrStatusBody {
+  loginToken: string;
+}
+
+/** Pending returns a (possibly rotated) QR; the other states match AuthStepResponse. */
+export type QrStatusResponse = AuthStepResponse | { status: 'pending'; qrSvg: string };
+
+export interface MeResponse {
+  user: TelegramUserDto;
+}
+
+export interface TelegramUserDto {
+  id: string;
+  firstName: string;
+  lastName: string;
+  username: string;
+  phoneNumber: string;
+}
+
+// ---------- Chats ----------
+
+export interface ChatDto {
+  id: string;
+  title: string;
+  lastMessage: string;
+  /** ISO 8601 timestamp of the last message, or empty string. */
+  timestamp: string;
+  unreadCount: number;
+}
+
+export interface ChatsResponse {
+  chats: ChatDto[];
+}
+
+// ---------- Messages ----------
+
+export interface MessageDto {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  timestamp: string;
+  isOutgoing: boolean;
+}
+
+export interface MessagesResponse {
+  messages: MessageDto[];
+  /** Pass as ?beforeId= to fetch the previous page. Empty when no more. */
+  nextBeforeId: string;
+}
+
+export interface SendMessageBody {
+  text: string;
+}
+
+export interface SendMessageResponse {
+  message: MessageDto;
+}
+
+/** Telegram's hard limit for a single text message. */
+export const MAX_MESSAGE_LENGTH = 4096;

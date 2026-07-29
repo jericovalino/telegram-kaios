@@ -1,0 +1,150 @@
+import type { FastifyInstance } from 'fastify';
+import QRCode from 'qrcode';
+import type {
+  AuthStepResponse,
+  MeResponse,
+  QrStartResponse,
+  QrStatusBody,
+  QrStatusResponse,
+  RequestCodeBody,
+  RequestCodeResponse,
+  ResendCodeBody,
+  ResendCodeResponse,
+  VerifyCodeBody,
+  VerifyTwoFactorBody
+} from '@kaios-telegram/shared';
+import { AppError } from '../app.js';
+import type { AppContext } from '../context.js';
+import { generateToken, hashToken, encryptSecret } from '../crypto.js';
+import * as store from '../db.js';
+import type { CodeResult } from '../telegram/gateway.js';
+import { requireAuth } from './middleware.js';
+
+const LOGIN_TTL_MS = 10 * 60 * 1000;
+const PHONE_RE = /^\+?[0-9]{6,15}$/;
+
+export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void {
+  app.post<{ Body: RequestCodeBody }>('/auth/request-code', async (req): Promise<RequestCodeResponse> => {
+    const phone = String(req.body?.phoneNumber || '').replace(/\s+/g, '');
+    if (!PHONE_RE.test(phone)) {
+      throw new AppError('INVALID_PHONE', 'Enter a valid phone number in international format.');
+    }
+    const { loginId, codeType, codeLength } = await ctx.gateway.startLogin(phone);
+    // Delivery channel only — never the code itself.
+    req.log.info({ codeType }, 'login code requested');
+    const loginToken = generateToken();
+    ctx.pendingLogins.set(loginToken, { loginId, expiresAt: Date.now() + LOGIN_TTL_MS });
+    return { loginToken, codeType, codeLength };
+  });
+
+  app.post<{ Body: ResendCodeBody }>('/auth/resend-code', async (req): Promise<ResendCodeResponse> => {
+    const { pending } = getPending(ctx, req.body?.loginToken);
+    const result = await ctx.gateway.resendCode(pending.loginId);
+    req.log.info({ codeType: result.codeType }, 'login code resent');
+    return result;
+  });
+
+  app.post<{ Body: VerifyCodeBody }>('/auth/verify-code', async (req): Promise<AuthStepResponse> => {
+    const { loginToken, pending } = getPending(ctx, req.body?.loginToken);
+    const code = String(req.body?.code || '').trim();
+    if (!/^[0-9]{4,8}$/.test(code)) {
+      throw new AppError('INVALID_CODE', 'Enter the verification code.');
+    }
+    const result = await ctx.gateway.submitCode(pending.loginId, code);
+    return finishStep(ctx, loginToken, result);
+  });
+
+  app.post<{ Body: VerifyTwoFactorBody }>('/auth/verify-2fa', async (req): Promise<AuthStepResponse> => {
+    const { loginToken, pending } = getPending(ctx, req.body?.loginToken);
+    const password = String(req.body?.password || '');
+    if (password.length === 0) {
+      throw new AppError('INVALID_PASSWORD', 'Enter your password.');
+    }
+    const result = await ctx.gateway.submitPassword(pending.loginId, password);
+    return finishStep(ctx, loginToken, result);
+  });
+
+  app.post('/auth/qr/start', async (req): Promise<QrStartResponse> => {
+    const { loginId, url } = await ctx.gateway.startQrLogin();
+    req.log.info('qr login started');
+    const loginToken = generateToken();
+    ctx.pendingLogins.set(loginToken, { loginId, expiresAt: Date.now() + LOGIN_TTL_MS });
+    return { loginToken, qrSvg: await toQrSvg(url) };
+  });
+
+  app.post<{ Body: QrStatusBody }>('/auth/qr/status', async (req): Promise<QrStatusResponse> => {
+    const { loginToken, pending } = getPending(ctx, req.body?.loginToken);
+    const result = await ctx.gateway.getQrStatus(pending.loginId);
+    if (result.status === 'pending') {
+      return { status: 'pending', qrSvg: await toQrSvg(result.url) };
+    }
+    return finishStep(ctx, loginToken, result);
+  });
+
+  app.get('/auth/me', { preHandler: requireAuth(ctx) }, async (req): Promise<MeResponse> => {
+    const user = store.getUserById(ctx.db, req.userId);
+    if (!user) {
+      throw new AppError('AUTH_REQUIRED', 'Session is no longer valid.', 401);
+    }
+    return {
+      user: {
+        id: user.telegram_user_id,
+        firstName: user.first_name,
+        lastName: user.last_name,
+        username: user.username,
+        phoneNumber: user.phone_number
+      }
+    };
+  });
+
+  app.post('/auth/logout', { preHandler: requireAuth(ctx) }, async (req) => {
+    try {
+      await ctx.gateway.logout(req.telegramSession);
+    } catch {
+      // Best effort — always drop the local session.
+    }
+    store.deleteTelegramSession(ctx.db, req.userId);
+    const token = String(req.headers.authorization || '').slice('Bearer '.length);
+    store.deleteSession(ctx.db, hashToken(token));
+    return { ok: true };
+  });
+}
+
+function toQrSvg(url: string): Promise<string> {
+  return QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+}
+
+function getPending(ctx: AppContext, rawToken: unknown) {
+  const loginToken = String(rawToken || '');
+  const pending = ctx.pendingLogins.get(loginToken);
+  if (!pending || pending.expiresAt < Date.now()) {
+    ctx.pendingLogins.delete(loginToken);
+    throw new AppError('CODE_EXPIRED', 'Login attempt expired. Start over.');
+  }
+  return { loginToken, pending };
+}
+
+function finishStep(ctx: AppContext, loginToken: string, result: CodeResult): AuthStepResponse {
+  if (result.status === 'two_factor_required') {
+    // Same loginToken continues into the 2FA step.
+    return { status: 'two_factor_required', loginToken };
+  }
+
+  ctx.pendingLogins.delete(loginToken);
+
+  const user = store.upsertUser(ctx.db, {
+    telegramUserId: result.user.id,
+    firstName: result.user.firstName,
+    lastName: result.user.lastName,
+    username: result.user.username,
+    phoneNumber: result.user.phoneNumber
+  });
+
+  const secret = ctx.config.sessionSecret || 'dev-only-insecure-secret-for-mock-mode';
+  store.saveTelegramSession(ctx.db, user.id, encryptSecret(result.sessionString, secret));
+
+  const sessionToken = generateToken();
+  store.createSession(ctx.db, hashToken(sessionToken), user.id);
+
+  return { status: 'authenticated', sessionToken, user: result.user };
+}

@@ -1,0 +1,21 @@
+{
+  "name": "kaios-telegram",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Minimal Telegram client for KaiOS feature phones",
+  "workspaces": [
+    "apps/server",
+    "packages/shared"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=apps/server",
+    "dev:kaios": "node apps/kaios/serve.js",
+    "build": "npm run build --workspace=packages/shared && npm run build --workspace=apps/server",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
