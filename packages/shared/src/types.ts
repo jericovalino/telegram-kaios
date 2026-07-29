@@ -18,6 +18,7 @@ export type ApiErrorCode =
   | 'MESSAGE_SEND_FAILED'
   | 'VALIDATION_ERROR'
   | 'RATE_LIMITED'
+  | 'NOT_ALLOWED'
   | 'UNKNOWN_ERROR';
 
 export interface ApiError {

@@ -66,6 +66,7 @@ App.api = (function () {
       MESSAGE_SEND_FAILED: 'Failed to send.',
       NETWORK_ERROR: (err && err.message) || 'Network error.',
       RATE_LIMITED: 'Too many attempts. Wait a bit.',
+      NOT_ALLOWED: 'This server is private.',
       TELEGRAM_ERROR: 'Telegram error. Try again.'
     };
     return (err && messages[err.code]) || 'Something went wrong.';

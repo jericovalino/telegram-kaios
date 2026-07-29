@@ -1,5 +1,6 @@
 import Fastify, { FastifyError, FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
+import rateLimit from '@fastify/rate-limit';
 import type { ApiError, ApiErrorCode } from '@kaios-telegram/shared';
 import { Config } from './config.js';
 import type { AppContext } from './context.js';
@@ -63,9 +64,23 @@ export async function buildApp(config: Config, opts: BuildAppOptions): Promise<F
   // auth is bearer-token based, no cookies involved.
   await app.register(cors, { origin: true });
 
+  // Global ceiling per IP; auth routes carry much tighter per-route limits.
+  // 429s surface through setErrorHandler below.
+  await app.register(rateLimit, {
+    global: true,
+    max: 120,
+    timeWindow: '1 minute'
+  });
+
   app.setErrorHandler((err: FastifyError | AppError, _req, reply) => {
     if (err instanceof AppError) {
       return reply.status(err.statusCode).send(err.toBody());
+    }
+    if ('statusCode' in err && err.statusCode === 429) {
+      const retryAfter = Number(reply.getHeader('retry-after')) || 60;
+      return reply.status(429).send({
+        error: { code: 'RATE_LIMITED', message: 'Too many requests. Slow down.', retryAfter }
+      } satisfies ApiError);
     }
     if ('validation' in err && err.validation) {
       return reply.status(400).send({

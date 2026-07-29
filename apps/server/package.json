@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@fastify/cors": "^10.0.0",
+    "@fastify/rate-limit": "^11.1.0",
     "@kaios-telegram/shared": "*",
     "@mtcute/core": "^0.31.0",
     "@mtcute/node": "^0.31.0",

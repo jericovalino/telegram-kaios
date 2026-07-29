@@ -150,6 +150,9 @@ On-device checklist: login flow end to end, D-pad-only navigation on every scree
 
 ## Security
 
+- **Phone allowlist**: set `ALLOWED_TELEGRAM_PHONES` (comma-separated) so only your account can complete a login — enforced before contacting Telegram on the code flow, and re-checked after authentication on both flows (the only reliable point for QR, where the account is unknown until scanned). Non-allowed QR logins are logged out of Telegram immediately and nothing is persisted. **Always set this before exposing the server publicly** — an open server is an open Telegram relay on your `api_id`.
+- **Rate limits**: per-IP, 120 req/min globally; much tighter on auth routes (request-code 5/min, resend 3/min, verify 10/min, qr/start 5/min, qr/status 60/min).
+- Session tokens map to exactly one account — there is no API path from one client's token to another user's data or Telegram session.
 - Telegram `api_id`/`api_hash` and MTProto sessions never leave the backend.
 - MTProto session strings are encrypted at rest (AES-256-GCM, key derived from `SESSION_SECRET` via scrypt).
 - Client session tokens are stored hashed; verification codes and passwords are never logged or persisted (request bodies are excluded from server logs).

@@ -12,7 +12,8 @@ const testConfig: Config = {
   sessionSecret: 'test-secret-test-secret-test-secret!',
   telegramApiId: 0,
   telegramApiHash: '',
-  mockTelegram: true
+  mockTelegram: true,
+  allowedPhones: []
 };
 
 let app: FastifyInstance;
@@ -257,6 +258,59 @@ describe('chats and messages', () => {
     const huge = await post(`/chats/${chatId}/messages`, { text: 'x'.repeat(5000) }, token);
     assert.equal(huge.status, 400);
     assert.equal(huge.body.error.code, 'VALIDATION_ERROR');
+  });
+});
+
+describe('phone allowlist', () => {
+  test('blocks logins from phones not on the list, allows listed ones', async () => {
+    const lockedApp = await buildApp(
+      { ...testConfig, allowedPhones: ['14155550101'] },
+      { gateway: new MockTelegramGateway(), databaseUrl: ':memory:', logger: false }
+    );
+    try {
+      const denied = await lockedApp.inject({
+        method: 'POST',
+        url: '/auth/request-code',
+        payload: { phoneNumber: '+14155559999' }
+      });
+      assert.equal(denied.statusCode, 403);
+      assert.equal(denied.json().error.code, 'NOT_ALLOWED');
+
+      const ok = await lockedApp.inject({
+        method: 'POST',
+        url: '/auth/request-code',
+        payload: { phoneNumber: '+14155550101' }
+      });
+      assert.equal(ok.statusCode, 200);
+
+      // QR flow: account only known after the scan — must be rejected then.
+      const qr = await lockedApp.inject({ method: 'POST', url: '/auth/qr/start', payload: {} });
+      const lt = qr.json().loginToken;
+      let last;
+      for (let i = 0; i < 3; i++) {
+        last = await lockedApp.inject({
+          method: 'POST',
+          url: '/auth/qr/status',
+          payload: { loginToken: lt }
+        });
+      }
+      // Mock QR authenticates as +19999999999, which is not on the list.
+      assert.equal(last!.statusCode, 403);
+      assert.equal(last!.json().error.code, 'NOT_ALLOWED');
+    } finally {
+      await lockedApp.close();
+    }
+  });
+});
+
+describe('rate limiting', () => {
+  test('request-code is limited per IP', async () => {
+    let lastStatus = 0;
+    for (let i = 0; i < 6; i++) {
+      const res = await post('/auth/request-code', { phoneNumber: '+14155550101' });
+      lastStatus = res.status;
+    }
+    assert.equal(lastStatus, 429);
   });
 });
 

@@ -9,6 +9,11 @@ export interface Config {
   telegramApiHash: string;
   /** True when Telegram credentials are missing — server runs with the mock Telegram layer. */
   mockTelegram: boolean;
+  /**
+   * Digits-only phone numbers allowed to log in. Empty = anyone (fine for
+   * local dev; set this before exposing the server to the internet).
+   */
+  allowedPhones: string[];
 }
 
 export function loadConfig(): Config {
@@ -33,6 +38,11 @@ export function loadConfig(): Config {
     );
   }
 
+  const allowedPhones = (process.env.ALLOWED_TELEGRAM_PHONES || '')
+    .split(',')
+    .map((p) => p.replace(/[^0-9]/g, ''))
+    .filter((p) => p.length > 0);
+
   return {
     port: Number(process.env.PORT || 3000),
     host: process.env.HOST || '0.0.0.0',
@@ -40,6 +50,7 @@ export function loadConfig(): Config {
     sessionSecret,
     telegramApiId,
     telegramApiHash,
-    mockTelegram
+    mockTelegram,
+    allowedPhones
   };
 }
