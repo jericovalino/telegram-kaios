@@ -2,7 +2,7 @@
 
 A minimal third-party Telegram client for KaiOS feature phones (Nokia 8110 4G, 2720 Flip, 6300 4G, 8000 4G and similar), built for personal sideloading and testing.
 
-**Scope (MVP):** phone-number login, verification code, 2FA password, chat list, reading text messages, sending text messages, photo previews, sending photos from device storage (with captions), refresh, logout, full D-pad/keypad navigation. No video/file sending, calls, stickers, channels, bots, or secret chats.
+**Scope (MVP):** phone-number login, verification code, 2FA password, chat list, reading text messages, sending text messages, starting a new conversation from contacts, photo previews, sending photos from device storage (with captions), refresh, logout, full D-pad/keypad navigation. No video/file sending, calls, stickers, channels, bots, or secret chats.
 
 ## Architecture
 
@@ -83,6 +83,7 @@ All responses are JSON. Errors always look like `{"error":{"code":"...","message
 | `GET /auth/me` | Bearer | current user |
 | `POST /auth/logout` | Bearer | invalidates local + Telegram session |
 | `GET /chats` | Bearer | recent conversations (channels excluded) |
+| `GET /contacts` | Bearer | contact list; a contact's `id` is also the chat id of the private conversation (which may not exist yet — history is empty and the first send creates it) |
 | `GET /chats/:id/messages?limit=20&beforeId=` | Bearer | paginated history, oldest→newest; `nextBeforeId` pages backwards |
 | `POST /chats/:id/messages` `{text}` | Bearer | send text (≤4096 chars) |
 | `GET /chats/:id/messages/:msgId/media` | Bearer | JPEG/PNG thumbnail for photo/video messages (`hasPreview`) |
@@ -146,7 +147,7 @@ The frontend deliberately avoids anything newer than Gecko 48:
 
 ## Testing
 
-`npm test` covers: invalid phone, wrong/expired code, 2FA success + wrong password, session auth, logout invalidation, chat retrieval, message pagination (no page overlap), send + echo in history, empty/oversized message rejection, unknown-chat 404, and the error envelope for unknown routes.
+`npm test` covers: invalid phone, wrong/expired code, 2FA success + wrong password, session auth, logout invalidation, chat retrieval, contact list + new-conversation-from-contact flow, message pagination (no page overlap), send + echo in history, empty/oversized message rejection, unknown-chat 404, and the error envelope for unknown routes.
 
 On-device checklist: login flow end to end, D-pad-only navigation on every screen, behavior with the network off (airplane mode), app restart with a live session (should skip login), logout, and memory pressure (keep the chat list ≤ 40 dialogs).
 
