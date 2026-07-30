@@ -1,5 +1,5 @@
 /* Screen 4: chat list. Up/Down to move, Enter opens, SoftLeft refreshes,
- * SoftRight logs out (with confirm). */
+ * SoftRight opens options (theme, logout). */
 window.App = window.App || {};
 
 (function () {
@@ -79,20 +79,11 @@ window.App = window.App || {};
     }
   }
 
-  function logout() {
-    if (!window.confirm('Log out of Telegram?')) return;
-    App.api.logout().then(done, done);
-    function done() {
-      App.state.clearAuth();
-      App.router.go('login');
-    }
-  }
-
   App.router.register('chats', {
     render: function (el) {
       container = el;
       App.router.setTitle('Telegram');
-      App.softkeys.set('Refresh', 'Open', 'Logout');
+      App.softkeys.set('Refresh', 'Open', 'Options');
       if (App.state.data.chats.length > 0) {
         renderList();
       } else {
@@ -116,7 +107,7 @@ window.App = window.App || {};
           load(true);
           return true;
         case 'SoftRight':
-          logout();
+          App.router.go('settings');
           return true;
         default:
           return false;
