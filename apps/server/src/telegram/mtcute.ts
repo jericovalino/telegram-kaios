@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { InputMedia, TelegramClient, tl } from '@mtcute/node';
 import { MemoryStorage, MtPeerNotFoundError } from '@mtcute/core';
+import { WebSocketTransport } from '@mtcute/web';
 import type { Chat, Message, Thumbnail, User } from '@mtcute/node';
 import type {
   ChatDto,
@@ -71,7 +72,10 @@ export class MtcuteTelegramGateway implements TelegramGateway {
     return new TelegramClient({
       apiId: this.config.telegramApiId,
       apiHash: this.config.telegramApiHash,
-      storage: new MemoryStorage()
+      storage: new MemoryStorage(),
+      // WSS rides on regular TLS:443, so DPI firewalls that reset raw MTProto
+      // TCP connections (symptom: ECONNRESET loops on login) let it through.
+      ...(this.config.telegramWsTransport ? { transport: new WebSocketTransport() } : {})
     });
   }
 
