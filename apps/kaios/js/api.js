@@ -124,6 +124,36 @@ App.api = (function () {
       return request('POST', '/chats/' + encodeURIComponent(chatId) + '/messages', {
         text: text
       });
+    },
+    /* Downloads a message's image preview. Resolves with a Blob (the JSON
+     * request() helper cannot carry binary bodies). */
+    getMediaPreview: function (chatId, messageId) {
+      return new Promise(function (resolve, reject) {
+        var xhr = new XMLHttpRequest({ mozSystem: true, mozAnon: true });
+        xhr.open(
+          'GET',
+          App.config.API_BASE_URL +
+            '/chats/' + encodeURIComponent(chatId) +
+            '/messages/' + encodeURIComponent(messageId) + '/media',
+          true
+        );
+        xhr.responseType = 'blob';
+        xhr.timeout = App.config.REQUEST_TIMEOUT_MS;
+        if (App.state.data.sessionToken) {
+          xhr.setRequestHeader('Authorization', 'Bearer ' + App.state.data.sessionToken);
+        }
+        xhr.onload = function () {
+          if (xhr.status >= 200 && xhr.status < 300 && xhr.response) {
+            resolve(xhr.response);
+          } else {
+            reject({ code: 'MEDIA_NOT_FOUND', message: 'No preview available.' });
+          }
+        };
+        xhr.onerror = xhr.ontimeout = function () {
+          reject({ code: 'NETWORK_ERROR', message: 'No connection. Check your network.' });
+        };
+        xhr.send(null);
+      });
     }
   };
 })();

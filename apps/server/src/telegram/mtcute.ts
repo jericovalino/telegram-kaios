@@ -1,8 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { TelegramClient, tl } from '@mtcute/node';
 import { MemoryStorage, MtPeerNotFoundError } from '@mtcute/core';
-import type { Chat, Message, User } from '@mtcute/node';
-import type { ChatDto, MessageDto, TelegramUserDto } from '@kaios-telegram/shared';
+import type { Chat, Message, Thumbnail, User } from '@mtcute/node';
+import type {
+  ChatDto,
+  MessageDto,
+  MessageMediaDto,
+  MessageMediaKind,
+  TelegramUserDto
+} from '@kaios-telegram/shared';
 import { AppError } from '../app.js';
 import type { Config } from '../config.js';
 import type { CodeResult, QrPollResult, TelegramGateway } from './gateway.js';
@@ -407,6 +413,31 @@ export class MtcuteTelegramGateway implements TelegramGateway {
     return toMessageDto(sent);
   }
 
+  async getMediaPreview(
+    sessionString: string,
+    chatId: string,
+    messageId: string
+  ): Promise<{ data: Uint8Array; mimeType: string }> {
+    const client = await this.getClient(sessionString);
+    const peer = parseChatId(chatId);
+    const msgId = Number(messageId);
+    if (!Number.isFinite(msgId)) {
+      throw new AppError('MEDIA_NOT_FOUND', 'No preview for this message.', 404);
+    }
+    const [msg] = await this.withPeerRetry(client, () => client.getMessages(peer, [msgId]));
+    const thumb = msg ? pickPreviewThumbnail(msg.media) : null;
+    if (!thumb) {
+      throw new AppError('MEDIA_NOT_FOUND', 'No preview for this message.', 404);
+    }
+    try {
+      const data = await client.downloadAsBuffer(thumb);
+      // Telegram photo/video thumbnails are always JPEG.
+      return { data, mimeType: 'image/jpeg' };
+    } catch (err) {
+      throw mapTelegramError(err);
+    }
+  }
+
   async logout(sessionString: string): Promise<void> {
     const key = sessionKey(sessionString);
     try {
@@ -448,7 +479,7 @@ function toUserDto(user: User, fallbackPhone: string): TelegramUserDto {
 
 function toMessageDto(msg: Message): MessageDto {
   const sender = msg.sender as { id: number; displayName?: string } | null;
-  return {
+  const dto: MessageDto = {
     id: String(msg.id),
     senderId: sender ? String(sender.id) : '',
     senderName: msg.isOutgoing ? 'Me' : (sender && sender.displayName) || '',
@@ -456,11 +487,79 @@ function toMessageDto(msg: Message): MessageDto {
     timestamp: msg.date.toISOString(),
     isOutgoing: msg.isOutgoing
   };
+  const media = toMediaDto(msg.media);
+  if (media) dto.media = media;
+  return dto;
+}
+
+function mediaKind(media: NonNullable<Message['media']>): MessageMediaKind {
+  switch (media.type) {
+    case 'photo':
+      return 'photo';
+    case 'video':
+      return 'video';
+    case 'sticker':
+      return 'sticker';
+    case 'voice':
+      return 'voice';
+    case 'audio':
+      return 'audio';
+    case 'document':
+      return 'file';
+    case 'location':
+    case 'live_location':
+      return 'location';
+    case 'contact':
+      return 'contact';
+    default:
+      return 'other';
+  }
+}
+
+function toMediaDto(media: Message['media']): MessageMediaDto | undefined {
+  // Web page embeds are link previews, not attachments the user sent.
+  if (!media || media.type === 'webpage') return undefined;
+  const doc = media as { fileName?: string | null; fileSize?: number };
+  return {
+    kind: mediaKind(media),
+    fileName: doc.fileName || '',
+    fileSize: typeof doc.fileSize === 'number' ? doc.fileSize : 0,
+    hasPreview: pickPreviewThumbnail(media) !== null
+  };
+}
+
+/**
+ * The JPEG thumbnail we serve as the preview. Only photos and videos: their
+ * thumbnails are guaranteed JPEG, while sticker/document thumbs can be WEBP,
+ * which KaiOS 2.5 (Gecko 48) cannot decode. 320px box fits the 240px screen.
+ */
+function pickPreviewThumbnail(media: Message['media']): Thumbnail | null {
+  if (!media || (media.type !== 'photo' && media.type !== 'video')) return null;
+  return (
+    media.getThumbnail('m') ||
+    media.getThumbnail('x') ||
+    media.getThumbnail('s') ||
+    media.getThumbnail('y') ||
+    null
+  );
 }
 
 function previewText(msg: Message): string {
   if (msg.text) return msg.text.slice(0, 100);
-  return '[media]';
+  const media = toMediaDto(msg.media);
+  if (!media) return '[media]';
+  const labels: Record<MessageMediaKind, string> = {
+    photo: '[Photo]',
+    video: '[Video]',
+    sticker: '[Sticker]',
+    voice: '[Voice message]',
+    audio: '[Audio]',
+    file: '[File]',
+    location: '[Location]',
+    contact: '[Contact]',
+    other: '[Media]'
+  };
+  return labels[media.kind];
 }
 
 async function destroyQuietly(client: TelegramClient): Promise<void> {

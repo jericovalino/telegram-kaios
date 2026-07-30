@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { ChatDto, MessageDto, TelegramUserDto } from '@kaios-telegram/shared';
+import type {
+  ChatDto,
+  MessageDto,
+  MessageMediaDto,
+  TelegramUserDto
+} from '@kaios-telegram/shared';
 import { AppError } from '../app.js';
 import type { CodeResult, QrPollResult, TelegramGateway } from './gateway.js';
 
@@ -14,6 +19,19 @@ import type { CodeResult, QrPollResult, TelegramGateway } from './gateway.js';
 const MOCK_CODE = '12345';
 const MOCK_PASSWORD = 'hunter2';
 const LOGIN_TTL_MS = 10 * 60 * 1000;
+
+/** 96x72 striped PNG served as the preview for every mock photo/video. */
+const MOCK_PREVIEW_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAGAAAABICAIAAACGBWc0AAABiklEQVR4nO3ZuxHCUAxEUVVDjVRCEVRC' +
+    'ERRDQsQwfnofSbuSZhyvrRP6yv31vnhuj+fmw74v1y9gOcNuXwUEfoPpvhYI+QbT/Qkg5DPs9qeBAG8w' +
+    '3V8BQrvBdH8RCO0Mu30ZruDfYLovmhXwG0z3RT+EfIbdvkytYN5guv8L1EZjoGZSAbXRGKiNxkDNpAKq' +
+    'bKQFKms0AVSTaRqomtEKUCmjRaA6TFtAFYx2gdIbic+H8jKJ21eSGonnVzIa/flp30wDoDYaA7XRGKiZ' +
+    'vkDhP1zAjVRdrLLRRBeryTTXxQoaTXexakaLXawO03oXK2K01cUqGB3oYrmZznSxxEbHulhWo8NdLB/T' +
+    '+S6WzMiki2UyMuxiOZhsu1gCI/Muxm7k1MV4mfy6GKmRaxdjNAroYlxMMV2MyCisi7EYBXcxfKb4LgZu' +
+    'BNHFkI2AuhgmE1YXAzSC62JoRqBdDIcJt4uBGEF3MQQjgi4Wy8TRxQKNaLpYlBFZF/Nn4utizkaUXczT' +
+    'iLiL+TBxdzEHow+mcSQu1xLOKwAAAABJRU5ErkJggg==',
+  'base64'
+);
 
 interface PendingLogin {
   phoneNumber: string;
@@ -30,25 +48,36 @@ interface MockChatData {
 function seedChats(): MockChatData[] {
   const now = Date.now();
   const iso = (minsAgo: number) => new Date(now - minsAgo * 60 * 1000).toISOString();
+  const photo: MessageMediaDto = { kind: 'photo', fileName: '', fileSize: 0, hasPreview: true };
+  const file = (fileName: string, fileSize: number): MessageMediaDto => ({
+    kind: 'file',
+    fileName,
+    fileSize,
+    hasPreview: false
+  });
   const mk = (
     id: string,
     title: string,
-    texts: Array<[string, boolean, number]>
+    texts: Array<[string, boolean, number, MessageMediaDto?]>
   ): MockChatData => {
-    const messages = texts.map(([text, isOutgoing, minsAgo], i) => ({
-      id: String((i + 1) * 10),
-      senderId: isOutgoing ? '0' : id,
-      senderName: isOutgoing ? 'Me' : title,
-      text,
-      timestamp: iso(minsAgo),
-      isOutgoing
-    }));
+    const messages = texts.map(([text, isOutgoing, minsAgo, media], i) => {
+      const msg: MessageDto = {
+        id: String((i + 1) * 10),
+        senderId: isOutgoing ? '0' : id,
+        senderName: isOutgoing ? 'Me' : title,
+        text,
+        timestamp: iso(minsAgo),
+        isOutgoing
+      };
+      if (media) msg.media = media;
+      return msg;
+    });
     const last = messages[messages.length - 1];
     return {
       chat: {
         id,
         title,
-        lastMessage: last.text,
+        lastMessage: last.text || (last.media ? '[' + last.media.kind + ']' : ''),
         timestamp: last.timestamp,
         unreadCount: id === '101' ? 2 : 0
       },
@@ -61,15 +90,18 @@ function seedChats(): MockChatData[] {
       ['Hey, are you free?', false, 200],
       ['Yes, what is up?', true, 190],
       ['Want to grab lunch tomorrow?', false, 30],
-      ['There is a new place downtown', false, 29]
+      ['Check out this place', false, 29, photo],
+      ['There is a new place downtown', false, 28]
     ]),
     mk('102', 'Alice', [
       ['Did you get the documents?', true, 400],
+      ['', false, 360, file('contract-final.pdf', 245760)],
       ['Yes, all good. See you tomorrow', false, 350]
     ]),
     mk('103', 'Work Group', [
       ['Standup moved to 10am', false, 700],
       ['Noted, thanks', true, 690],
+      ['', false, 130, photo],
       ['Meeting at 3 PM', false, 120]
     ])
   ];
@@ -233,6 +265,22 @@ export class MockTelegramGateway implements TelegramGateway {
     data.chat.lastMessage = text;
     data.chat.timestamp = message.timestamp;
     return message;
+  }
+
+  async getMediaPreview(
+    sessionString: string,
+    chatId: string,
+    messageId: string
+  ): Promise<{ data: Uint8Array; mimeType: string }> {
+    const data = this.account(sessionString).find((c) => c.chat.id === chatId);
+    if (!data) {
+      throw new AppError('CHAT_NOT_FOUND', 'Chat not found.', 404);
+    }
+    const msg = data.messages.find((m) => m.id === messageId);
+    if (!msg || !msg.media || !msg.media.hasPreview) {
+      throw new AppError('MEDIA_NOT_FOUND', 'No preview for this message.', 404);
+    }
+    return { data: MOCK_PREVIEW_PNG, mimeType: 'image/png' };
   }
 
   async logout(_sessionString: string): Promise<void> {

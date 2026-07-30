@@ -31,6 +31,22 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
     }
   );
 
+  app.get<{ Params: { chatId: string; messageId: string } }>(
+    '/chats/:chatId/messages/:messageId/media',
+    auth,
+    async (req, reply) => {
+      const { data, mimeType } = await ctx.gateway.getMediaPreview(
+        req.telegramSession,
+        req.params.chatId,
+        req.params.messageId
+      );
+      // Previews are immutable per message id; let the phone cache them.
+      reply.header('Cache-Control', 'private, max-age=86400');
+      reply.type(mimeType);
+      return reply.send(Buffer.from(data));
+    }
+  );
+
   app.post<{ Params: { chatId: string }; Body: SendMessageBody }>(
     '/chats/:chatId/messages',
     auth,
