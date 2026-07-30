@@ -8,8 +8,32 @@
   --fg: #1a1a1a;
   --muted: #777777;
   --selected-bg: #d6ecf7;
+  --selected-sub: #33607a;
   --line: #e0e0e0;
   --softkey-bg: #f2f2f2;
+  --header-bg: #0088cc;
+  --input-bg: #ffffff;
+  --msg-in-bg: #f1f1f1;
+  --msg-out-bg: #d9f3ff;
+  --msg-sender: #006699;
+  --error: #c0392b;
+}
+
+/* Dark theme (Telegram night palette). Toggled by App.theme via body class. */
+body.theme-dark {
+  --bg: #17212b;
+  --fg: #f5f5f5;
+  --muted: #8a9aa5;
+  --selected-bg: #2b5278;
+  --selected-sub: #b8d4e8;
+  --line: #0e1621;
+  --softkey-bg: #0e1621;
+  --header-bg: #232e3c;
+  --input-bg: #232e3c;
+  --msg-in-bg: #182533;
+  --msg-out-bg: #2b5278;
+  --msg-sender: #6ab2f2;
+  --error: #e57373;
 }
 
 #app {
@@ -28,7 +52,7 @@
   height: 28px;
   line-height: 28px;
   padding: 0 8px;
-  background: var(--tg-blue);
+  background: var(--header-bg);
   color: #fff;
   font-weight: bold;
   font-size: 15px;
@@ -116,7 +140,7 @@
 
 .focused .item-sub,
 .focused .item-meta {
-  color: #33607a;
+  color: var(--selected-sub);
 }
 
 .badge {
@@ -155,7 +179,8 @@
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 3px;
-  background: #fff;
+  background: var(--input-bg);
+  color: var(--fg);
   font-size: 15px;
 }
 
@@ -164,7 +189,7 @@
 }
 
 .form-error {
-  color: #c0392b;
+  color: var(--error);
   font-size: 12px;
   margin-top: 8px;
   min-height: 15px;
@@ -174,6 +199,46 @@
   color: var(--muted);
   font-size: 12px;
   margin-top: 8px;
+}
+
+/* ---------- Chat wallpaper ----------
+ * Applied only while the messages view is active (.chat-view is added by
+ * the view). background-attachment defaults to the element, so the pattern
+ * stays put while messages scroll — same feel as Telegram wallpapers. */
+
+.screen.chat-view {
+  background-size: cover;
+  background-position: center top;
+}
+
+/* Darker chat canvas in the dark theme so bubbles stand out from the list bg. */
+body.theme-dark .screen.chat-view {
+  background-color: #0e1621;
+}
+
+body.wallpaper-paris .screen.chat-view {
+  background-image: url(../img/bg-paris.png);
+}
+
+body.wallpaper-math .screen.chat-view {
+  background-image: url(../img/bg-math.png);
+}
+
+body.wallpaper-festive .screen.chat-view {
+  background-image: url(../img/bg-festive.png);
+}
+
+/* The doodle wallpapers are dark navy — keep loading/empty notes and
+ * incoming bubbles readable on top of them in the light theme too. */
+
+body[class*="wallpaper-"] .screen.chat-view .centered-note {
+  color: #b8c4cc;
+}
+
+/* In the dark theme the incoming-bubble navy nearly matches the wallpaper
+ * base (#18222c); lift the bubble lighter so it stays distinct. */
+body.theme-dark[class*="wallpaper-"] .screen.chat-view .msg-in {
+  background: #273848;
 }
 
 /* ---------- Messages ---------- */
@@ -190,18 +255,18 @@
 
 .msg-in {
   float: left;
-  background: #f1f1f1;
+  background: var(--msg-in-bg);
 }
 
 .msg-out {
   float: right;
-  background: #d9f3ff;
+  background: var(--msg-out-bg);
 }
 
 .msg .msg-sender {
   font-size: 11px;
   font-weight: bold;
-  color: var(--tg-blue-dark);
+  color: var(--msg-sender);
 }
 
 .msg .msg-time {
