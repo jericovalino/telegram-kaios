@@ -1,8 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import {
+  MAX_CAPTION_LENGTH,
+  MAX_MEDIA_BYTES,
   MAX_MESSAGE_LENGTH,
   type ChatsResponse,
   type MessagesResponse,
+  type SendMediaResponse,
   type SendMessageBody,
   type SendMessageResponse
 } from '@kaios-telegram/shared';
@@ -59,6 +62,39 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
         throw new AppError('VALIDATION_ERROR', 'Message is too long.');
       }
       const message = await ctx.gateway.sendMessage(req.telegramSession, req.params.chatId, text);
+      return { message };
+    }
+  );
+
+  // Body is the raw image bytes; the content-type parser (app.ts) only
+  // accepts the allowed image MIME types and enforces the size cap.
+  // The caption travels URL-encoded in the X-Caption header — not in the
+  // query string, which would leak message content into request logs.
+  app.post<{ Params: { chatId: string } }>(
+    '/chats/:chatId/media',
+    { ...auth, bodyLimit: MAX_MEDIA_BYTES },
+    async (req): Promise<SendMediaResponse> => {
+      const data = req.body as Buffer;
+      if (!Buffer.isBuffer(data) || data.length === 0) {
+        throw new AppError('VALIDATION_ERROR', 'File must not be empty.');
+      }
+      let caption: string;
+      try {
+        caption = decodeURIComponent(String(req.headers['x-caption'] || '')).trim();
+      } catch {
+        throw new AppError('VALIDATION_ERROR', 'Malformed caption.');
+      }
+      if (caption.length > MAX_CAPTION_LENGTH) {
+        throw new AppError('VALIDATION_ERROR', 'Caption is too long.');
+      }
+      const mimeType = String(req.headers['content-type'] || '').split(';')[0];
+      const message = await ctx.gateway.sendMedia(
+        req.telegramSession,
+        req.params.chatId,
+        data,
+        mimeType,
+        caption
+      );
       return { message };
     }
   );

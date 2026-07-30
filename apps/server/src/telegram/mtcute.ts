@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { TelegramClient, tl } from '@mtcute/node';
+import { InputMedia, TelegramClient, tl } from '@mtcute/node';
 import { MemoryStorage, MtPeerNotFoundError } from '@mtcute/core';
 import type { Chat, Message, Thumbnail, User } from '@mtcute/node';
 import type {
@@ -410,6 +410,23 @@ export class MtcuteTelegramGateway implements TelegramGateway {
     const client = await this.getClient(sessionString);
     const peer = parseChatId(chatId);
     const sent = await this.withPeerRetry(client, () => client.sendText(peer, text));
+    return toMessageDto(sent);
+  }
+
+  async sendMedia(
+    sessionString: string,
+    chatId: string,
+    data: Uint8Array,
+    mimeType: string,
+    caption: string
+  ): Promise<MessageDto> {
+    const client = await this.getClient(sessionString);
+    const peer = parseChatId(chatId);
+    const media = InputMedia.photo(data, {
+      fileMime: mimeType,
+      caption: caption || undefined
+    });
+    const sent = await this.withPeerRetry(client, () => client.sendMedia(peer, media));
     return toMessageDto(sent);
   }
 

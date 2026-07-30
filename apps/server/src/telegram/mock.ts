@@ -113,6 +113,9 @@ export class MockTelegramGateway implements TelegramGateway {
   private qrPending = new Map<string, { polls: number; expiresAt: number }>();
   /** Keyed by mock session string, one dataset per logged-in account. */
   private accounts = new Map<string, MockChatData[]>();
+  /** Uploaded photo bytes, keyed by `${sessionString}:${messageId}`, so the
+   * preview endpoint can serve back exactly what was sent. */
+  private uploads = new Map<string, { data: Uint8Array; mimeType: string }>();
   private msgCounter = 1000;
 
   async startLogin(
@@ -267,6 +270,33 @@ export class MockTelegramGateway implements TelegramGateway {
     return message;
   }
 
+  async sendMedia(
+    sessionString: string,
+    chatId: string,
+    data: Uint8Array,
+    mimeType: string,
+    caption: string
+  ): Promise<MessageDto> {
+    const chat = this.account(sessionString).find((c) => c.chat.id === chatId);
+    if (!chat) {
+      throw new AppError('CHAT_NOT_FOUND', 'Chat not found.', 404);
+    }
+    const message: MessageDto = {
+      id: String(++this.msgCounter),
+      senderId: '0',
+      senderName: 'Me',
+      text: caption,
+      timestamp: new Date().toISOString(),
+      isOutgoing: true,
+      media: { kind: 'photo', fileName: '', fileSize: data.byteLength, hasPreview: true }
+    };
+    chat.messages.push(message);
+    this.uploads.set(sessionString + ':' + message.id, { data, mimeType });
+    chat.chat.lastMessage = caption || '[photo]';
+    chat.chat.timestamp = message.timestamp;
+    return message;
+  }
+
   async getMediaPreview(
     sessionString: string,
     chatId: string,
@@ -280,6 +310,8 @@ export class MockTelegramGateway implements TelegramGateway {
     if (!msg || !msg.media || !msg.media.hasPreview) {
       throw new AppError('MEDIA_NOT_FOUND', 'No preview for this message.', 404);
     }
+    const uploaded = this.uploads.get(sessionString + ':' + messageId);
+    if (uploaded) return uploaded;
     return { data: MOCK_PREVIEW_PNG, mimeType: 'image/png' };
   }
 

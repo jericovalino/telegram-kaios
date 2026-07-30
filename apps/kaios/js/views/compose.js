@@ -25,6 +25,7 @@ window.App = window.App || {};
     App.api.sendMessage(chat.id, text).then(function (res) {
       busy = false;
       statusEl.textContent = 'Sent';
+      App.state.data.composeDraft = '';
       if (res.message) {
         App.state.data.messages.push(res.message);
       }
@@ -39,7 +40,7 @@ window.App = window.App || {};
     render: function (container) {
       var chat = App.state.data.currentChat;
       App.router.setTitle('To: ' + (chat ? chat.title : ''));
-      App.softkeys.set('Cancel', 'Send', '');
+      App.softkeys.set('Cancel', 'Send', 'Attach');
 
       container.innerHTML =
         '<div class="form-screen">' +
@@ -50,6 +51,8 @@ window.App = window.App || {};
 
       input = document.getElementById('compose-input');
       statusEl = document.getElementById('compose-status');
+      // Restore the draft stashed when hopping to the attach screen.
+      input.value = App.state.data.composeDraft || '';
       busy = false;
       input.focus();
     },
@@ -59,7 +62,13 @@ window.App = window.App || {};
         send();
         return true;
       }
+      if (key === 'SoftRight') {
+        App.state.data.composeDraft = input.value;
+        App.router.go('attach');
+        return true;
+      }
       if (key === 'SoftLeft' || key === 'Backspace') {
+        App.state.data.composeDraft = '';
         App.router.go('messages', { keepMessages: true });
         return true;
       }

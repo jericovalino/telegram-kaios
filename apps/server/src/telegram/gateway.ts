@@ -60,6 +60,18 @@ export interface TelegramGateway {
   sendMessage(sessionString: string, chatId: string, text: string): Promise<MessageDto>;
 
   /**
+   * Upload a photo (JPEG/PNG bytes) and send it to the chat, with an
+   * optional caption. The route layer enforces size and MIME-type limits.
+   */
+  sendMedia(
+    sessionString: string,
+    chatId: string,
+    data: Uint8Array,
+    mimeType: string,
+    caption: string
+  ): Promise<MessageDto>;
+
+  /**
    * Small image preview (thumbnail) for a media message whose DTO advertises
    * hasPreview. Throws MEDIA_NOT_FOUND when the message has no preview.
    */

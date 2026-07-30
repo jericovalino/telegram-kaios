@@ -63,6 +63,7 @@ App.api = (function () {
       CODE_EXPIRED: 'Code expired. Start over.',
       INVALID_PASSWORD: 'Wrong password.',
       CHAT_NOT_FOUND: 'Chat not found.',
+      MEDIA_TOO_LARGE: 'File is too large.',
       MESSAGE_SEND_FAILED: 'Failed to send.',
       NETWORK_ERROR: (err && err.message) || 'Network error.',
       RATE_LIMITED: 'Too many attempts. Wait a bit.',
@@ -123,6 +124,64 @@ App.api = (function () {
     sendMessage: function (chatId, text) {
       return request('POST', '/chats/' + encodeURIComponent(chatId) + '/messages', {
         text: text
+      });
+    },
+    /* Uploads a photo as a raw binary body (the JSON request() helper cannot
+     * carry blobs). onProgress, when given, receives 0-100 percentages. */
+    sendMedia: function (chatId, blob, caption, onProgress) {
+      return new Promise(function (resolve, reject) {
+        var xhr = new XMLHttpRequest({ mozSystem: true, mozAnon: true });
+        var url =
+          App.config.API_BASE_URL + '/chats/' + encodeURIComponent(chatId) + '/media';
+        xhr.open('POST', url, true);
+        xhr.timeout = App.config.UPLOAD_TIMEOUT_MS;
+        xhr.setRequestHeader('Content-Type', blob.type || 'image/jpeg');
+        if (caption) {
+          // URL-encoded: header values must be ASCII, captions rarely are.
+          xhr.setRequestHeader('X-Caption', encodeURIComponent(caption));
+        }
+        if (App.state.data.sessionToken) {
+          xhr.setRequestHeader('Authorization', 'Bearer ' + App.state.data.sessionToken);
+        }
+        if (xhr.upload && onProgress) {
+          xhr.upload.onprogress = function (e) {
+            if (e.lengthComputable && e.total > 0) {
+              onProgress(Math.round((e.loaded / e.total) * 100));
+            }
+          };
+        }
+
+        xhr.onload = function () {
+          var json = null;
+          try {
+            json = xhr.responseText ? JSON.parse(xhr.responseText) : {};
+          } catch (e) {
+            reject({ code: 'UNKNOWN_ERROR', message: 'Bad server response.' });
+            return;
+          }
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(json);
+            return;
+          }
+          var err = (json && json.error) || {
+            code: 'UNKNOWN_ERROR',
+            message: 'Request failed.'
+          };
+          if (err.code === 'AUTH_REQUIRED') {
+            App.state.clearAuth();
+            App.router.go('login');
+          }
+          reject(err);
+        };
+
+        xhr.onerror = function () {
+          reject({ code: 'NETWORK_ERROR', message: 'No connection. Check your network.' });
+        };
+        xhr.ontimeout = function () {
+          reject({ code: 'NETWORK_ERROR', message: 'Upload timed out. Try again.' });
+        };
+
+        xhr.send(blob);
       });
     },
     /* Downloads a message's image preview. Resolves with a Blob (the JSON

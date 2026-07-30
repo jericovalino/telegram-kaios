@@ -10,5 +10,7 @@ App.config = {
   // Generous timeout: free-tier hosts (e.g. Render) cold-start in 30-60s
   // after idling, and the first request has to wait that out.
   REQUEST_TIMEOUT_MS: 60000,
+  // Photo uploads ride slow 2G/3G radios; give them longer than JSON calls.
+  UPLOAD_TIMEOUT_MS: 120000,
   CHAT_PAGE_SIZE: 20
 };
