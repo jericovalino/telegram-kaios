@@ -86,6 +86,7 @@ window.App = window.App || {};
   App.router.register('messages', {
     render: function (el, params) {
       container = el;
+      el.classList.add('chat-view');
       var chat = params.chat || App.state.data.currentChat;
       App.state.data.currentChat = chat;
       App.router.setTitle(chat ? chat.title : 'Messages');
@@ -125,6 +126,9 @@ window.App = window.App || {};
     },
 
     destroy: function () {
+      if (container) {
+        container.classList.remove('chat-view');
+      }
       container = null;
       loading = false;
     }
