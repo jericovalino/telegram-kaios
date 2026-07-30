@@ -4,6 +4,7 @@ import { MemoryStorage, MtPeerNotFoundError } from '@mtcute/core';
 import type { Chat, Message, Thumbnail, User } from '@mtcute/node';
 import type {
   ChatDto,
+  ContactDto,
   MessageDto,
   MessageMediaDto,
   MessageMediaKind,
@@ -342,8 +343,10 @@ export class MtcuteTelegramGateway implements TelegramGateway {
 
   /**
    * mtcute resolves numeric peer IDs from its local storage. With in-memory
-   * storage, a fresh client knows no peers — warming the dialog list fixes
-   * that, so retry once after a MtPeerNotFoundError.
+   * storage, a fresh client knows no peers — warming the dialog list and the
+   * contact list fixes that, so retry once after a MtPeerNotFoundError.
+   * (Contacts matter for brand-new conversations: a contact with no dialog
+   * yet never appears in iterDialogs.)
    */
   private async withPeerRetry<T>(client: TelegramClient, fn: () => Promise<T>): Promise<T> {
     try {
@@ -354,6 +357,7 @@ export class MtcuteTelegramGateway implements TelegramGateway {
         for await (const dialog of client.iterDialogs({ limit: DIALOG_LIMIT })) {
           void dialog; // iterating populates the peer cache
         }
+        await client.getContacts();
         return await fn();
       } catch (retryErr) {
         throw mapTelegramError(retryErr);
@@ -381,6 +385,20 @@ export class MtcuteTelegramGateway implements TelegramGateway {
         });
       }
       return chats;
+    } catch (err) {
+      throw mapTelegramError(err);
+    }
+  }
+
+  async getContacts(sessionString: string): Promise<ContactDto[]> {
+    const client = await this.getClient(sessionString);
+    try {
+      const users = await client.getContacts();
+      return users
+        .map((u) => toUserDto(u, ''))
+        .sort((a, b) =>
+          (a.firstName + ' ' + a.lastName).localeCompare(b.firstName + ' ' + b.lastName)
+        );
     } catch (err) {
       throw mapTelegramError(err);
     }
