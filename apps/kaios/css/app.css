@@ -275,6 +275,44 @@ body.theme-dark[class*="wallpaper-"] .screen.chat-view .msg-in {
   text-align: right;
 }
 
+/* Image preview block. min-height keeps the bubble from collapsing (and the
+ * scroll position from jumping) while the thumbnail downloads. */
+.msg .msg-media {
+  position: relative;
+  margin: 2px 0;
+  min-height: 48px;
+  min-width: 96px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(128, 128, 128, 0.15);
+}
+
+.msg .msg-media img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.msg .msg-media .msg-media-note {
+  display: block;
+  padding: 17px 8px;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.msg .msg-media.loaded .msg-media-note {
+  display: none;
+}
+
+/* Non-previewable attachment (file, voice, ...): one descriptive line. */
+.msg .msg-attachment {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--msg-sender);
+  word-break: break-all;
+}
+
 .msg.focused {
   outline: 2px solid var(--tg-blue);
 }

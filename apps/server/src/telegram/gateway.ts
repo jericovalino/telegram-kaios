@@ -59,6 +59,16 @@ export interface TelegramGateway {
 
   sendMessage(sessionString: string, chatId: string, text: string): Promise<MessageDto>;
 
+  /**
+   * Small image preview (thumbnail) for a media message whose DTO advertises
+   * hasPreview. Throws MEDIA_NOT_FOUND when the message has no preview.
+   */
+  getMediaPreview(
+    sessionString: string,
+    chatId: string,
+    messageId: string
+  ): Promise<{ data: Uint8Array; mimeType: string }>;
+
   /** Invalidate the Telegram session server-side (best effort). */
   logout(sessionString: string): Promise<void>;
 }

@@ -246,6 +246,49 @@ describe('chats and messages', () => {
     assert.equal(last.text, 'Hello from tests');
   });
 
+  test('media messages carry a media descriptor', async () => {
+    const token = await login();
+    const res = await get('/chats/101/messages', token);
+    assert.equal(res.status, 200);
+    const withMedia = res.body.messages.filter(
+      (m: { media?: { kind: string } }) => m.media
+    );
+    assert.ok(withMedia.length >= 1);
+    assert.equal(withMedia[0].media.kind, 'photo');
+    assert.equal(withMedia[0].media.hasPreview, true);
+  });
+
+  test('serves an image preview for photo messages', async () => {
+    const token = await login();
+    const history = await get('/chats/101/messages', token);
+    const photoMsg = history.body.messages.find(
+      (m: { media?: { hasPreview: boolean } }) => m.media && m.media.hasPreview
+    );
+    assert.ok(photoMsg, 'seed data should contain a photo message');
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/chats/101/messages/${photoMsg.id}/media`,
+      headers: { authorization: `Bearer ${token}` }
+    });
+    assert.equal(res.statusCode, 200);
+    assert.match(String(res.headers['content-type']), /^image\//);
+    assert.ok(res.rawPayload.length > 0);
+    // PNG magic bytes — the payload is a real image, not JSON.
+    assert.equal(res.rawPayload[0], 0x89);
+  });
+
+  test('404s for a preview on a text-only message', async () => {
+    const token = await login();
+    const history = await get('/chats/101/messages', token);
+    const textMsg = history.body.messages.find(
+      (m: { media?: unknown }) => !m.media
+    );
+    const res = await get(`/chats/101/messages/${textMsg.id}/media`, token);
+    assert.equal(res.status, 404);
+    assert.equal(res.body.error.code, 'MEDIA_NOT_FOUND');
+  });
+
   test('rejects empty and oversized messages', async () => {
     const token = await login();
     const chats = await get('/chats', token);

@@ -15,6 +15,7 @@ export type ApiErrorCode =
   | 'INVALID_PASSWORD'
   | 'TELEGRAM_ERROR'
   | 'CHAT_NOT_FOUND'
+  | 'MEDIA_NOT_FOUND'
   | 'MESSAGE_SEND_FAILED'
   | 'VALIDATION_ERROR'
   | 'RATE_LIMITED'
@@ -112,6 +113,30 @@ export interface ChatsResponse {
 
 // ---------- Messages ----------
 
+export type MessageMediaKind =
+  | 'photo'
+  | 'video'
+  | 'sticker'
+  | 'voice'
+  | 'audio'
+  | 'file'
+  | 'location'
+  | 'contact'
+  | 'other';
+
+export interface MessageMediaDto {
+  kind: MessageMediaKind;
+  /** Original file name, empty when Telegram does not provide one. */
+  fileName: string;
+  /** Size in bytes, 0 when unknown. */
+  fileSize: number;
+  /**
+   * True when GET /chats/:chatId/messages/:messageId/media returns an
+   * image preview (a small thumbnail, not the full-size original).
+   */
+  hasPreview: boolean;
+}
+
 export interface MessageDto {
   id: string;
   senderId: string;
@@ -119,6 +144,8 @@ export interface MessageDto {
   text: string;
   timestamp: string;
   isOutgoing: boolean;
+  /** Present when the message carries an attachment. */
+  media?: MessageMediaDto;
 }
 
 export interface MessagesResponse {
