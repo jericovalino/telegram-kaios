@@ -6,7 +6,7 @@
 window.App = window.App || {};
 
 App.config = {
-  API_BASE_URL: 'http://localhost:3000',
+  API_BASE_URL: 'https://telegram-kaios.onrender.com',
   // Generous timeout: free-tier hosts (e.g. Render) cold-start in 30-60s
   // after idling, and the first request has to wait that out.
   REQUEST_TIMEOUT_MS: 60000,
