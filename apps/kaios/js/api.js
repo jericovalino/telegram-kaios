@@ -116,6 +116,9 @@ App.api = (function () {
     getChats: function () {
       return request('GET', '/chats');
     },
+    getContacts: function () {
+      return request('GET', '/contacts');
+    },
     getMessages: function (chatId, beforeId) {
       var query = '?limit=' + App.config.CHAT_PAGE_SIZE;
       if (beforeId) query += '&beforeId=' + encodeURIComponent(beforeId);

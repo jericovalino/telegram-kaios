@@ -1,4 +1,4 @@
-import type { ChatDto, MessageDto, TelegramUserDto } from '@kaios-telegram/shared';
+import type { ChatDto, ContactDto, MessageDto, TelegramUserDto } from '@kaios-telegram/shared';
 
 /**
  * Abstraction over Telegram. Two implementations:
@@ -49,6 +49,13 @@ export interface TelegramGateway {
   // ---- Authenticated operations. sessionString is the persisted MTProto session. ----
 
   getChats(sessionString: string): Promise<ChatDto[]>;
+
+  /**
+   * The account's contact list. A contact's id is also the chat id of the
+   * private conversation with them (which may not exist as a dialog yet —
+   * getMessages returns an empty page and the first send creates it).
+   */
+  getContacts(sessionString: string): Promise<ContactDto[]>;
 
   getMessages(
     sessionString: string,

@@ -304,6 +304,58 @@ describe('chats and messages', () => {
   });
 });
 
+describe('contacts', () => {
+  test('requires auth', async () => {
+    const res = await get('/contacts');
+    assert.equal(res.status, 401);
+    assert.equal(res.body.error.code, 'AUTH_REQUIRED');
+  });
+
+  test('returns the contact list', async () => {
+    const token = await login();
+    const res = await get('/contacts', token);
+    assert.equal(res.status, 200);
+    assert.ok(res.body.contacts.length >= 4);
+    const contact = res.body.contacts[0];
+    assert.ok(contact.id && contact.firstName);
+  });
+
+  test('starts a new conversation with a contact that has no chat yet', async () => {
+    const token = await login();
+    const contacts = await get('/contacts', token);
+    const bob = contacts.body.contacts.find(
+      (c: { firstName: string }) => c.firstName === 'Bob'
+    );
+    assert.ok(bob, 'seed contacts should include Bob');
+
+    // No dialog yet: not in the chat list, but history is an empty page,
+    // not a 404 (the contact id doubles as the chat id).
+    const before = await get('/chats', token);
+    assert.ok(!before.body.chats.some((c: { id: string }) => c.id === bob.id));
+    const empty = await get(`/chats/${bob.id}/messages`, token);
+    assert.equal(empty.status, 200);
+    assert.equal(empty.body.messages.length, 0);
+
+    // The first send creates the dialog.
+    const sent = await post(`/chats/${bob.id}/messages`, { text: 'Hi Bob!' }, token);
+    assert.equal(sent.status, 200);
+    assert.equal(sent.body.message.text, 'Hi Bob!');
+
+    const after = await get('/chats', token);
+    const chat = after.body.chats.find((c: { id: string }) => c.id === bob.id);
+    assert.ok(chat, 'new conversation should appear in the chat list');
+    assert.equal(chat.title, 'Bob Ross');
+    assert.equal(chat.lastMessage, 'Hi Bob!');
+  });
+
+  test('messaging a non-contact unknown id still 404s', async () => {
+    const token = await login();
+    const res = await post('/chats/424242/messages', { text: 'hello?' }, token);
+    assert.equal(res.status, 404);
+    assert.equal(res.body.error.code, 'CHAT_NOT_FOUND');
+  });
+});
+
 describe('media upload', () => {
   const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
 

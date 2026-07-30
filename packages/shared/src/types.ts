@@ -97,6 +97,19 @@ export interface TelegramUserDto {
   phoneNumber: string;
 }
 
+// ---------- Contacts ----------
+
+/**
+ * A Telegram contact. Same shape as the user DTO — a private conversation
+ * with a contact is simply the contact's peer, so the contact id doubles as
+ * the chat id when starting a new conversation.
+ */
+export type ContactDto = TelegramUserDto;
+
+export interface ContactsResponse {
+  contacts: ContactDto[];
+}
+
 // ---------- Chats ----------
 
 export interface ChatDto {

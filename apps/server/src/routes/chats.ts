@@ -4,6 +4,7 @@ import {
   MAX_MEDIA_BYTES,
   MAX_MESSAGE_LENGTH,
   type ChatsResponse,
+  type ContactsResponse,
   type MessagesResponse,
   type SendMediaResponse,
   type SendMessageBody,
@@ -22,6 +23,13 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
   app.get('/chats', auth, async (req): Promise<ChatsResponse> => {
     const chats = await ctx.gateway.getChats(req.telegramSession);
     return { chats };
+  });
+
+  // A contact's id is also the chat id of the private conversation with
+  // them, so "new chat from contact" is just GET here + the chat routes.
+  app.get('/contacts', auth, async (req): Promise<ContactsResponse> => {
+    const contacts = await ctx.gateway.getContacts(req.telegramSession);
+    return { contacts };
   });
 
   app.get<{ Params: { chatId: string }; Querystring: { limit?: string; beforeId?: string } }>(

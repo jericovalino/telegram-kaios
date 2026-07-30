@@ -23,6 +23,10 @@ window.App = window.App || {};
   function renderList() {
     container.innerHTML =
       '<ul>' +
+      '<li class="list-item" data-action="new-chat">' +
+      '  <div class="item-title">New chat</div>' +
+      '  <div class="item-sub">Start a conversation from contacts</div>' +
+      '</li>' +
       '<li class="list-item" data-action="theme">' +
       '  <div class="item-title" id="theme-label">' + themeLabel() + '</div>' +
       '  <div class="item-sub">Press OK to switch</div>' +
@@ -43,6 +47,9 @@ window.App = window.App || {};
     var item = App.focus.current();
     if (!item) return;
     switch (item.getAttribute('data-action')) {
+      case 'new-chat':
+        App.router.go('contacts');
+        break;
       case 'theme':
         App.theme.toggle();
         document.getElementById('theme-label').textContent = themeLabel();

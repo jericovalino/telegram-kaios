@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
   ChatDto,
+  ContactDto,
   MessageDto,
   MessageMediaDto,
   TelegramUserDto
@@ -32,6 +33,15 @@ const MOCK_PREVIEW_PNG = Buffer.from(
     'iLiL+TBxdzEHow+mcSQu1xLOKwAAAABJRU5ErkJggg==',
   'base64'
 );
+
+/** Contact ids double as chat ids. 101/102 match seeded chats; Bob and
+ * Carol have no dialog yet — messaging them creates one (see ensureChat). */
+const MOCK_CONTACTS: ContactDto[] = [
+  { id: '101', firstName: 'John', lastName: '', username: 'john', phoneNumber: '+14155550111' },
+  { id: '102', firstName: 'Alice', lastName: '', username: 'alice', phoneNumber: '+14155550112' },
+  { id: '104', firstName: 'Bob', lastName: 'Ross', username: 'bob_paints', phoneNumber: '+14155550113' },
+  { id: '105', firstName: 'Carol', lastName: 'Danvers', username: '', phoneNumber: '+14155550114' }
+];
 
 interface PendingLogin {
   phoneNumber: string;
@@ -225,10 +235,39 @@ export class MockTelegramGateway implements TelegramGateway {
     return data;
   }
 
+  /** Finds a chat, lazily creating an empty one for a known contact —
+   * mirrors real Telegram, where the first send creates the dialog. */
+  private ensureChat(sessionString: string, chatId: string): MockChatData {
+    const account = this.account(sessionString);
+    const existing = account.find((c) => c.chat.id === chatId);
+    if (existing) return existing;
+    const contact = MOCK_CONTACTS.find((c) => c.id === chatId);
+    if (!contact) {
+      throw new AppError('CHAT_NOT_FOUND', 'Chat not found.', 404);
+    }
+    const data: MockChatData = {
+      chat: {
+        id: contact.id,
+        title: (contact.firstName + ' ' + contact.lastName).trim(),
+        lastMessage: '',
+        timestamp: '',
+        unreadCount: 0
+      },
+      messages: []
+    };
+    account.push(data);
+    return data;
+  }
+
   async getChats(sessionString: string): Promise<ChatDto[]> {
     return this.account(sessionString)
+      .filter((c) => c.messages.length > 0)
       .map((c) => c.chat)
       .sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1));
+  }
+
+  async getContacts(_sessionString: string): Promise<ContactDto[]> {
+    return MOCK_CONTACTS;
   }
 
   async getMessages(
@@ -237,10 +276,7 @@ export class MockTelegramGateway implements TelegramGateway {
     limit: number,
     beforeId?: string
   ): Promise<{ messages: MessageDto[]; nextBeforeId: string }> {
-    const data = this.account(sessionString).find((c) => c.chat.id === chatId);
-    if (!data) {
-      throw new AppError('CHAT_NOT_FOUND', 'Chat not found.', 404);
-    }
+    const data = this.ensureChat(sessionString, chatId);
     let msgs = data.messages;
     if (beforeId) {
       const idx = msgs.findIndex((m) => m.id === beforeId);
@@ -252,10 +288,7 @@ export class MockTelegramGateway implements TelegramGateway {
   }
 
   async sendMessage(sessionString: string, chatId: string, text: string): Promise<MessageDto> {
-    const data = this.account(sessionString).find((c) => c.chat.id === chatId);
-    if (!data) {
-      throw new AppError('CHAT_NOT_FOUND', 'Chat not found.', 404);
-    }
+    const data = this.ensureChat(sessionString, chatId);
     const message: MessageDto = {
       id: String(++this.msgCounter),
       senderId: '0',
@@ -277,10 +310,7 @@ export class MockTelegramGateway implements TelegramGateway {
     mimeType: string,
     caption: string
   ): Promise<MessageDto> {
-    const chat = this.account(sessionString).find((c) => c.chat.id === chatId);
-    if (!chat) {
-      throw new AppError('CHAT_NOT_FOUND', 'Chat not found.', 404);
-    }
+    const chat = this.ensureChat(sessionString, chatId);
     const message: MessageDto = {
       id: String(++this.msgCounter),
       senderId: '0',
