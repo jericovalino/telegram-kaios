@@ -304,6 +304,123 @@ describe('chats and messages', () => {
   });
 });
 
+describe('media upload', () => {
+  const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+
+  async function upload(chatId: string, token: string, opts?: {
+    body?: Buffer;
+    contentType?: string;
+    caption?: string;
+  }) {
+    const headers: Record<string, string> = {
+      authorization: `Bearer ${token}`,
+      'content-type': opts?.contentType ?? 'image/jpeg'
+    };
+    if (opts?.caption !== undefined) {
+      headers['x-caption'] = encodeURIComponent(opts.caption);
+    }
+    const res = await app.inject({
+      method: 'POST',
+      url: `/chats/${chatId}/media`,
+      payload: opts?.body ?? JPEG_BYTES,
+      headers
+    });
+    return { status: res.statusCode, body: res.json() };
+  }
+
+  test('uploads a photo with a caption and it appears in history', async () => {
+    const token = await login();
+    const res = await upload('101', token, { caption: 'look at this' });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.message.isOutgoing, true);
+    assert.equal(res.body.message.text, 'look at this');
+    assert.equal(res.body.message.media.kind, 'photo');
+    assert.equal(res.body.message.media.hasPreview, true);
+
+    const history = await get('/chats/101/messages', token);
+    const last = history.body.messages[history.body.messages.length - 1];
+    assert.equal(last.id, res.body.message.id);
+
+    // The preview endpoint serves back the uploaded bytes.
+    const preview = await app.inject({
+      method: 'GET',
+      url: `/chats/101/messages/${res.body.message.id}/media`,
+      headers: { authorization: `Bearer ${token}` }
+    });
+    assert.equal(preview.statusCode, 200);
+    assert.equal(String(preview.headers['content-type']).split(';')[0], 'image/jpeg');
+    assert.deepEqual(preview.rawPayload, JPEG_BYTES);
+  });
+
+  test('rejects unsupported content types', async () => {
+    const token = await login();
+    const res = await upload('101', token, { contentType: 'application/pdf' });
+    assert.equal(res.status, 415);
+    assert.equal(res.body.error.code, 'VALIDATION_ERROR');
+  });
+
+  test('rejects an empty body', async () => {
+    const token = await login();
+    const res = await upload('101', token, { body: Buffer.alloc(0) });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.error.code, 'VALIDATION_ERROR');
+  });
+
+  test('round-trips a non-ASCII caption', async () => {
+    const token = await login();
+    const res = await upload('101', token, { caption: 'привет ☕' });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.message.text, 'привет ☕');
+  });
+
+  test('rejects a malformed caption header', async () => {
+    const token = await login();
+    const res = await app.inject({
+      method: 'POST',
+      url: '/chats/101/media',
+      payload: JPEG_BYTES,
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'image/jpeg',
+        'x-caption': '%zz'
+      }
+    });
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.json().error.code, 'VALIDATION_ERROR');
+  });
+
+  test('rejects an over-limit caption', async () => {
+    const token = await login();
+    const res = await upload('101', token, { caption: 'x'.repeat(1100) });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.error.code, 'VALIDATION_ERROR');
+  });
+
+  test('rejects a body over the size cap with MEDIA_TOO_LARGE', async () => {
+    const token = await login();
+    const res = await upload('101', token, { body: Buffer.alloc(10 * 1024 * 1024 + 1) });
+    assert.equal(res.status, 413);
+    assert.equal(res.body.error.code, 'MEDIA_TOO_LARGE');
+  });
+
+  test('404s for an unknown chat', async () => {
+    const token = await login();
+    const res = await upload('999', token);
+    assert.equal(res.status, 404);
+    assert.equal(res.body.error.code, 'CHAT_NOT_FOUND');
+  });
+
+  test('requires auth', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/chats/101/media',
+      payload: JPEG_BYTES,
+      headers: { 'content-type': 'image/jpeg' }
+    });
+    assert.equal(res.statusCode, 401);
+  });
+});
+
 describe('phone allowlist', () => {
   test('blocks logins from phones not on the list, allows listed ones', async () => {
     const lockedApp = await buildApp(

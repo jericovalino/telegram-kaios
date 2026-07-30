@@ -8,6 +8,10 @@
   "permissions": {
     "systemXHR": {
       "description": "Call the backend API across origins"
+    },
+    "device-storage:pictures": {
+      "access": "readonly",
+      "description": "Pick photos to attach to messages"
     }
   },
   "theme": "#0088cc",

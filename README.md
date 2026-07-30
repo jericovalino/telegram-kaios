@@ -2,7 +2,7 @@
 
 A minimal third-party Telegram client for KaiOS feature phones (Nokia 8110 4G, 2720 Flip, 6300 4G, 8000 4G and similar), built for personal sideloading and testing.
 
-**Scope (MVP):** phone-number login, verification code, 2FA password, chat list, reading text messages, sending text messages, refresh, logout, full D-pad/keypad navigation. No media, calls, stickers, channels, bots, or secret chats.
+**Scope (MVP):** phone-number login, verification code, 2FA password, chat list, reading text messages, sending text messages, photo previews, sending photos from device storage (with captions), refresh, logout, full D-pad/keypad navigation. No video/file sending, calls, stickers, channels, bots, or secret chats.
 
 ## Architecture
 
@@ -85,6 +85,8 @@ All responses are JSON. Errors always look like `{"error":{"code":"...","message
 | `GET /chats` | Bearer | recent conversations (channels excluded) |
 | `GET /chats/:id/messages?limit=20&beforeId=` | Bearer | paginated history, oldest→newest; `nextBeforeId` pages backwards |
 | `POST /chats/:id/messages` `{text}` | Bearer | send text (≤4096 chars) |
+| `GET /chats/:id/messages/:msgId/media` | Bearer | JPEG/PNG thumbnail for photo/video messages (`hasPreview`) |
+| `POST /chats/:id/media` | Bearer | send a photo: raw JPEG/PNG body (≤10 MB), optional caption (≤1024 chars) in a URL-encoded `X-Caption` header |
 
 Session tokens are random 256-bit values stored hashed (SHA-256) with a 30-day TTL.
 

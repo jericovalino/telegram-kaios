@@ -15,7 +15,9 @@ App.state = (function () {
     chats: [],
     currentChat: null,
     messages: [],
-    nextBeforeId: ''
+    nextBeforeId: '',
+    /* Unsent compose text, kept while visiting the attach screen. */
+    composeDraft: ''
   };
 
   function loadToken() {
@@ -48,6 +50,7 @@ App.state = (function () {
     state.currentChat = null;
     state.messages = [];
     state.nextBeforeId = '';
+    state.composeDraft = '';
   }
 
   return {

@@ -1,7 +1,12 @@
 import Fastify, { FastifyError, FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
-import type { ApiError, ApiErrorCode } from '@kaios-telegram/shared';
+import {
+  ALLOWED_MEDIA_MIME_TYPES,
+  MAX_MEDIA_BYTES,
+  type ApiError,
+  type ApiErrorCode
+} from '@kaios-telegram/shared';
 import { Config } from './config.js';
 import type { AppContext } from './context.js';
 import { openDb } from './db.js';
@@ -64,6 +69,15 @@ export async function buildApp(config: Config, opts: BuildAppOptions): Promise<F
   // auth is bearer-token based, no cookies involved.
   await app.register(cors, { origin: true });
 
+  // Photo uploads arrive as a raw binary body (the KaiOS client cannot do
+  // multipart cheaply). Only these image types are parseable; anything else
+  // gets Fastify's 415, mapped below.
+  app.addContentTypeParser(
+    [...ALLOWED_MEDIA_MIME_TYPES],
+    { parseAs: 'buffer', bodyLimit: MAX_MEDIA_BYTES },
+    (_req, body, done) => done(null, body)
+  );
+
   // Global ceiling per IP; auth routes carry much tighter per-route limits.
   // 429s surface through setErrorHandler below.
   await app.register(rateLimit, {
@@ -75,6 +89,16 @@ export async function buildApp(config: Config, opts: BuildAppOptions): Promise<F
   app.setErrorHandler((err: FastifyError | AppError, _req, reply) => {
     if (err instanceof AppError) {
       return reply.status(err.statusCode).send(err.toBody());
+    }
+    if ('statusCode' in err && err.statusCode === 413) {
+      return reply.status(413).send({
+        error: { code: 'MEDIA_TOO_LARGE', message: 'File is too large.' }
+      } satisfies ApiError);
+    }
+    if ('statusCode' in err && err.statusCode === 415) {
+      return reply.status(415).send({
+        error: { code: 'VALIDATION_ERROR', message: 'Unsupported file type.' }
+      } satisfies ApiError);
     }
     if ('statusCode' in err && err.statusCode === 429) {
       const retryAfter = Number(reply.getHeader('retry-after')) || 60;

@@ -328,6 +328,23 @@ body.theme-dark[class*="wallpaper-"] .screen.chat-view .msg-in {
   border-radius: 3px;
 }
 
+/* ---------- Attach photo ---------- */
+
+.attach-preview {
+  margin-bottom: 8px;
+  text-align: center;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(128, 128, 128, 0.15);
+}
+
+.attach-preview img {
+  display: inline-block;
+  max-width: 100%;
+  /* Leave room for the caption input and status line on a 320px screen. */
+  max-height: 150px;
+}
+
 /* ---------- QR login ---------- */
 
 .qr-screen {

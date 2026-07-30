@@ -16,6 +16,7 @@ export type ApiErrorCode =
   | 'TELEGRAM_ERROR'
   | 'CHAT_NOT_FOUND'
   | 'MEDIA_NOT_FOUND'
+  | 'MEDIA_TOO_LARGE'
   | 'MESSAGE_SEND_FAILED'
   | 'VALIDATION_ERROR'
   | 'RATE_LIMITED'
@@ -161,6 +162,26 @@ export interface SendMessageBody {
 export interface SendMessageResponse {
   message: MessageDto;
 }
+
+// ---------- Media upload ----------
+
+/**
+ * POST /chats/:chatId/media — raw binary body (no multipart), Content-Type
+ * set to the image's real MIME type. Optional caption goes in the X-Caption
+ * header, URL-encoded (headers are ASCII-only; query strings end up in logs).
+ */
+export interface SendMediaResponse {
+  message: MessageDto;
+}
+
+/** MIME types the upload endpoint accepts (photos only for now). */
+export const ALLOWED_MEDIA_MIME_TYPES = ['image/jpeg', 'image/png'] as const;
+
+/** Upload size cap — feature phone photos are well under this. */
+export const MAX_MEDIA_BYTES = 10 * 1024 * 1024;
+
+/** Telegram's limit for a media caption (non-premium accounts). */
+export const MAX_CAPTION_LENGTH = 1024;
 
 /** Telegram's hard limit for a single text message. */
 export const MAX_MESSAGE_LENGTH = 4096;
