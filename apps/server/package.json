@@ -17,6 +17,7 @@
     "@kaios-telegram/shared": "*",
     "@mtcute/core": "^0.31.0",
     "@mtcute/node": "^0.31.0",
+    "@mtcute/web": "^0.31.0",
     "better-sqlite3": "^11.10.0",
     "dotenv": "^16.4.5",
     "fastify": "^5.3.0",

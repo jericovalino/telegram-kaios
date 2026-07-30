@@ -10,6 +10,11 @@ export interface Config {
   /** True when Telegram credentials are missing — server runs with the mock Telegram layer. */
   mockTelegram: boolean;
   /**
+   * Use Telegram's WebSocket (WSS) endpoints instead of raw MTProto TCP.
+   * Needed on networks whose firewalls reset MTProto connections (DPI).
+   */
+  telegramWsTransport: boolean;
+  /**
    * Digits-only phone numbers allowed to log in. Empty = anyone (fine for
    * local dev; set this before exposing the server to the internet).
    */
@@ -51,6 +56,7 @@ export function loadConfig(): Config {
     telegramApiId,
     telegramApiHash,
     mockTelegram,
+    telegramWsTransport: (process.env.TELEGRAM_TRANSPORT || '').trim().toLowerCase() === 'ws',
     allowedPhones
   };
 }
